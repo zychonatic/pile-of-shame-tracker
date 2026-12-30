@@ -131,6 +131,8 @@
   tr:hover td { background: var(--panel); }
   .unit-name { font-weight: 600; }
   .unit-notes { color: var(--muted); font-size: 12px; }
+  .m-label { display: none; }
+  td.c-stage { white-space: nowrap; }
   .row-actions { display: flex; gap: 4px; justify-content: flex-end; }
   select.stage { width: auto; min-width: 130px; }
   th.sortable { cursor: pointer; user-select: none; }
@@ -197,6 +199,34 @@
     .mix-comp-row { grid-template-columns: 40px 1fr 60px 30px; }
     .mix-comp-row [data-ck="brand"] { grid-column: 2 / span 2; grid-row: 2; }
     .row2 { grid-template-columns: 1fr; }
+
+    main { padding: 14px; }
+    .main-head { gap: 8px; }
+    .main-head h2 { width: 100%; }
+
+    /* Unit table becomes a list of cards */
+    .unit-table, .unit-table tbody { display: block; }
+    .unit-table thead { display: block; margin-bottom: 8px; }
+    .unit-table thead tr { display: flex; gap: 6px; }
+    .unit-table thead th { display: none; border: none; padding: 0; }
+    .unit-table thead th.sortable {
+      display: inline-block; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px;
+    }
+    .unit-table thead th.sortable.active { border-color: var(--accent); }
+    .unit-table tr.unit-row {
+      display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; align-items: center;
+      background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 10px 12px; margin-bottom: 8px;
+    }
+    .unit-table tr.unit-row:hover td { background: transparent; }
+    .unit-table td { display: block; padding: 0; border: none; min-width: 0; }
+    .unit-table td.c-name { grid-column: 1; }
+    .unit-table td.c-models { grid-column: 2; grid-row: 1; color: var(--muted); font-size: 13px; white-space: nowrap; }
+    .unit-table td.c-stage { grid-column: 1 / -1; display: flex; align-items: center; }
+    .unit-table td.c-stage select.stage { flex: 1; min-width: 0; }
+    .unit-table td.c-scheme { grid-column: 1; font-size: 13px; overflow: hidden; }
+    .unit-table td.c-actions { grid-column: 2; }
+    .m-label { display: inline; }
   }
 
   @media print {
@@ -493,15 +523,15 @@ function renderMain() {
 
   const rows = army.units.length ? sortedUnits(army.units).map(u => {
     const eff = effectiveScheme(army, u);
-    return `<tr>
-      <td>
+    return `<tr class="unit-row">
+      <td class="c-name">
         <div class="unit-name">${esc(u.name)}</div>
         ${u.notes ? `<div class="unit-notes">${esc(u.notes)}</div>` : ""}
       </td>
-      <td>${u.modelCount}</td>
-      <td>${stageSelect(u)}</td>
-      <td>${schemeCell(eff, u.schemeId ? "override" : (army.schemeId ? "army" : "none"))}</td>
-      <td>
+      <td class="c-models"><span class="m-label">Models: </span>${u.modelCount}</td>
+      <td class="c-stage">${stageSelect(u)}</td>
+      <td class="c-scheme">${schemeCell(eff, u.schemeId ? "override" : (army.schemeId ? "army" : "none"))}</td>
+      <td class="c-actions">
         <div class="row-actions">
           <button class="small" data-edit-unit="${u.id}">Edit</button>
           <button class="small" data-split-unit="${u.id}" ${u.modelCount > 1 ? "" : "disabled"} title="${u.modelCount > 1 ? "Split into separate units" : "Needs more than 1 model to split"}">Split</button>
@@ -524,7 +554,7 @@ function renderMain() {
     </div>
     ${army.notes ? `<p class="meta" style="margin-top:-8px">${esc(army.notes)}</p>` : ""}
     ${army.units.length ? `
-      <table>
+      <table class="unit-table">
         <thead><tr>${sortHeader("name", "Unit")}<th>Models</th>${sortHeader("stage", "Stage")}<th>Paint scheme</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
       </table>` : `<div class="empty">No units yet. Add your first unit to this army.</div>`}
