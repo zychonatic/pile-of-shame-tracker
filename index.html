@@ -52,6 +52,8 @@
   button.danger { color: var(--danger); border-color: transparent; background: transparent; }
   button.danger:hover { border-color: var(--danger); }
   button.small { padding: 3px 8px; font-size: 12px; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button:disabled:hover { border-color: var(--border); }
   #btn-sync.sync-ok { color: var(--ok); }
   #btn-sync.sync-warn { color: #e0a33c; }
   #btn-sync.sync-err { color: var(--danger); }
@@ -502,6 +504,7 @@ function renderMain() {
       <td>
         <div class="row-actions">
           <button class="small" data-edit-unit="${u.id}">Edit</button>
+          <button class="small" data-split-unit="${u.id}" ${u.modelCount > 1 ? "" : "disabled"} title="${u.modelCount > 1 ? "Split into separate units" : "Needs more than 1 model to split"}">Split</button>
           <button class="small danger" data-del-unit="${u.id}">✕</button>
         </div>
       </td>
@@ -536,6 +539,12 @@ function renderMain() {
   main.querySelector(`[data-del-army="${army.id}"]`).onclick = () => deleteArmy(army);
   main.querySelectorAll("[data-edit-unit]").forEach(el => {
     el.onclick = () => openUnitModal(army, army.units.find(u => u.id === el.dataset.editUnit));
+  });
+  main.querySelectorAll("[data-split-unit]").forEach(el => {
+    el.onclick = () => {
+      const u = army.units.find(x => x.id === el.dataset.splitUnit);
+      if (u && u.modelCount > 1) openSplitModal(army, u);
+    };
   });
   main.querySelectorAll("[data-del-unit]").forEach(el => {
     el.onclick = () => {
@@ -659,6 +668,72 @@ function openUnitModal(army, unit) {
       if (editing) Object.assign(u, vals);
       else army.units.push({ id: uid(), ...vals });
     });
+    closeModal();
+  };
+}
+
+// ---------- Split unit modal ----------
+function openSplitModal(army, unit) {
+  const n = unit.modelCount;
+  const stageOpts = sel => STAGES.map(s => `<option value="${s.id}" ${s.id === sel ? "selected" : ""}>${s.label}</option>`).join("");
+  const defaultSplit = Math.floor(n / 2);
+  openModal(`
+    <h3>Split unit <span class="meta" style="font-size:14px">${esc(unit.name)} · ${n} models</span></h3>
+    <div class="field">
+      <label>How do you want to split it?</label>
+      <label class="radio-opt"><input type="radio" name="split-mode" value="group" checked> Split off a group of models into a new unit</label>
+      <label class="radio-opt"><input type="radio" name="split-mode" value="singles"> Split into ${n} single-model units</label>
+    </div>
+    <div id="split-group">
+      <div class="row2">
+        <div class="field"><label>Models to split off</label><input id="f-split-count" type="number" min="1" max="${n - 1}" step="1" value="${defaultSplit}"></div>
+        <div class="field"><label>Stage of split-off models</label><select id="f-split-stage">${stageOpts(unit.stage)}</select></div>
+      </div>
+      <div class="field"><label>New unit name</label><input id="f-split-name" value="${esc(unit.name + " (split)")}"></div>
+      <p class="meta" id="split-preview"></p>
+    </div>
+    <div id="split-singles" hidden>
+      <p class="meta">Creates ${n} units named "${esc(unit.name)} #1" … "#${n}", each with 1 model, keeping the current stage, paint scheme and notes. You can then set each model's stage individually.</p>
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" id="m-cancel">Cancel</button>
+      <button class="primary" id="m-save">Split unit</button>
+    </div>
+  `);
+  const mode = () => document.querySelector("input[name='split-mode']:checked").value;
+  const count = () => Math.floor(+$("#f-split-count").value || 0);
+  const update = () => {
+    $("#split-group").hidden = mode() !== "group";
+    $("#split-singles").hidden = mode() !== "singles";
+    const k = count();
+    $("#split-preview").textContent = k >= 1 && k < n
+      ? `"${unit.name}" keeps ${n - k} model${n - k === 1 ? "" : "s"}, the new unit gets ${k}.`
+      : `Enter a number between 1 and ${n - 1}.`;
+  };
+  document.querySelectorAll("input[name='split-mode']").forEach(el => el.onchange = update);
+  $("#f-split-count").oninput = update;
+  update();
+  $("#m-cancel").onclick = closeModal;
+  $("#m-save").onclick = () => {
+    const copy = extra => ({ id: uid(), name: unit.name, modelCount: 1, stage: unit.stage, schemeId: unit.schemeId, notes: unit.notes, ...extra });
+    if (mode() === "group") {
+      const k = count();
+      if (k < 1 || k >= n) { alert(`Enter a number between 1 and ${n - 1}.`); return; }
+      const name = $("#f-split-name").value.trim();
+      if (!name) { alert("New unit name is required."); return; }
+      const stage = $("#f-split-stage").value;
+      mutate(() => {
+        unit.modelCount = n - k;
+        army.units.splice(army.units.indexOf(unit) + 1, 0, copy({ name, modelCount: k, stage }));
+      });
+    } else {
+      mutate(() => {
+        const base = unit.name;
+        const extras = Array.from({ length: n - 1 }, (_, i) => copy({ name: `${base} #${i + 2}` }));
+        unit.name = `${base} #1`; unit.modelCount = 1;
+        army.units.splice(army.units.indexOf(unit) + 1, 0, ...extras);
+      });
+    }
     closeModal();
   };
 }
